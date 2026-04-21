@@ -106,8 +106,11 @@ docker build --build-arg GITNEXUS_VERSION=1.6.2 -t gitnexus-secure:1.6.2 .  # pi
 **Bước 2:** Index project
 ```bash
 ./scripts/index.sh /path/to/project
+./scripts/index.sh /path/to/project --force            # force re-index toàn bộ
 GITNEXUS_VERSION=1.6.2 ./scripts/index.sh /path/to/project   # pin version
 ```
+
+> **Lưu ý:** Flag `--embeddings` **không hoạt động** trong setup này. Tính năng embeddings yêu cầu tải extension VECTOR và FTS từ `extension.ladybugdb.com` lúc runtime — bị chặn bởi `--network=none`. Đây là đánh đổi có chủ đích: network isolation ưu tiên hơn semantic search.
 
 **Bước 3:** Cấu hình editor — tất cả editor gọi `scripts/mcp-server.sh` (wrapper tự động detect gVisor và set `--user`):
 
@@ -161,8 +164,8 @@ Khi muốn nâng version GitNexus:
 # 1. Build image mới
 docker build --build-arg GITNEXUS_VERSION=1.7.0 -t gitnexus-secure:1.7.0 .
 
-# 2. Re-index
-GITNEXUS_VERSION=1.7.0 ./scripts/index.sh /path/to/project
+# 2. Re-index (--force để bỏ qua cache)
+GITNEXUS_VERSION=1.7.0 ./scripts/index.sh /path/to/project --force
 
 # (Tùy chọn) Xóa image cũ
 docker rmi gitnexus-secure:1.6.2

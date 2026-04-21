@@ -5,8 +5,9 @@
 # Tương thích: macOS, Linux, Windows Git Bash.
 #
 # Cách dùng:
-#   ./index.sh <project_dir>
-#   ./index.sh /path/to/project
+#   ./index.sh <project_dir> [gitnexus-args...]
+#   ./index.sh /path/to/project --force
+#   ./index.sh /path/to/project --force --embeddings
 #
 # Biến môi trường (tất cả đều có giá trị mặc định):
 #   GITNEXUS_VERSION    — tag Docker (mặc định: latest)
@@ -14,9 +15,7 @@
 #   GITNEXUS_DATA_DIR  — thư mục host lưu registry và index (mặc định: ~/.gitnexus-secure)
 #   GITNEXUS_MEMORY     — giới hạn RAM (mặc định: 4g)
 #   GITNEXUS_PIDS       — giới hạn số process (mặc định: 200)
-#   GITNEXUS_EXTRA_ARGS — các flag bổ sung cho gitnexus analyze
-#                          (ví dụ: --skip-git --force --embeddings)
-#                          Mặc định: rỗng (embeddings tắt từ v1.5+)
+#   GITNEXUS_EXTRA_ARGS — các flag bổ sung cho gitnexus analyze (gộp với args dòng lệnh)
 #   DOCKER_RUNTIME      — override runtime (mặc định: tự phát hiện gVisor/runc)
 set -euo pipefail
 
@@ -40,8 +39,8 @@ portable_realpath() {
 
 # ── Kiểm tra đối số ─────────────────────────────────────────────────────
 if [[ $# -lt 1 ]]; then
-  echo "Cách dùng: $(basename "$0") <project_dir>"
-  echo "  Ví dụ:   $(basename "$0") /path/to/your/project"
+  echo "Cách dùng: $(basename "$0") <project_dir> [gitnexus-args...]"
+  echo "  Ví dụ:   $(basename "$0") /path/to/your/project --force"
   exit 1
 fi
 
@@ -61,6 +60,8 @@ GITNEXUS_EXTRA_ARGS="${GITNEXUS_EXTRA_ARGS:-}"
 # Image local được build từ Dockerfile (không dùng ghcr.io — image đó là web UI, không phải CLI)
 LOCAL_IMAGE="${GITNEXUS_IMAGE:-gitnexus-secure:${GITNEXUS_VERSION}}"
 PROJECT_DIR="$(portable_realpath "$1")"
+# Args từ $2 trở đi được truyền thẳng vào gitnexus analyze (gộp với GITNEXUS_EXTRA_ARGS)
+CLI_EXTRA_ARGS="${*:2}"
 
 # Nhận diện Windows Git Bash — cần tắt path conversion để Docker nhận đúng đường dẫn
 # Git Bash tự động đổi /c/Users/... → C:\Users\... khi gọi lệnh non-bash, làm hỏng -v mount
@@ -135,9 +136,11 @@ echo "[*] Bắt đầu indexing..."
 HAS_GIT=false
 [[ -d "$PROJECT_DIR/.git" ]] && HAS_GIT=true
 
-if [[ -z "${GITNEXUS_EXTRA_ARGS}" ]] && [[ "$HAS_GIT" == "false" ]]; then
+# Gộp args: CLI args ($2+) + GITNEXUS_EXTRA_ARGS từ env; tự động thêm --skip-git nếu cần
+ALL_EXTRA_ARGS="${CLI_EXTRA_ARGS}${CLI_EXTRA_ARGS:+ }${GITNEXUS_EXTRA_ARGS}"
+if [[ "$HAS_GIT" == "false" ]] && [[ "$ALL_EXTRA_ARGS" != *"--skip-git"* ]]; then
   echo "[INFO] Không có .git trong project dir (monorepo?) — tự động thêm --skip-git"
-  GITNEXUS_EXTRA_ARGS="--skip-git"
+  ALL_EXTRA_ARGS="--skip-git${ALL_EXTRA_ARGS:+ }${ALL_EXTRA_ARGS}"
 fi
 
 # shellcheck disable=SC2086
@@ -158,7 +161,7 @@ docker run --rm \
   -e HOME=/data/gitnexus \
   -e GITNEXUS_HOME=/data/gitnexus \
   "$LOCAL_IMAGE" \
-  analyze /workspace $GITNEXUS_EXTRA_ARGS
+  analyze /workspace $ALL_EXTRA_ARGS
 
 # Register .gitnexus/ vào global registry rồi patch host path trong registry.json
 # Chiến lược: vẫn mount /workspace (container không thấy host path) →
