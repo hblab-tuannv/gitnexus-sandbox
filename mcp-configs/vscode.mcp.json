@@ -1,0 +1,10 @@
+{
+  "_comment": "Dán vào .vscode/mcp.json trong project. Thay /absolute/path/ bằng đường dẫn thực tế của repo này.",
+  "servers": {
+    "gitnexus": {
+      "type": "stdio",
+      "command": "bash",
+      "args": ["/absolute/path/to/GitNexus-Security/scripts/mcp-server.sh"]
+    }
+  }
+}
